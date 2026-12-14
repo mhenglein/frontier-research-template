@@ -101,5 +101,72 @@ class StaticLintersTest(unittest.TestCase):
             self.assertEqual(w["tracked_build_artifacts"], [".DS_Store", "bad.olean"])
 
 
+
+class StateRefsLatexLintersTest(unittest.TestCase):
+    def test_state_bloat_placeholders_and_drift(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "research").mkdir()
+            (root / "research" / "registry.json").write_text(
+                '{"version": 1, "records": ['
+                '{"id": "A001", "status": "active"}, '
+                '{"id": "A002", "status": "refuted"}'
+                ']}\n',
+                encoding="utf-8",
+            )
+            lines = ["# State", "- A002 is ACTIVE", "- TODO finish proof"] + ["line"] * 205
+            (root / "STATE.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+            w = check.find_state_warnings(root, max_lines=200)
+            self.assertIn("state_bloat", w)
+            self.assertEqual(w["state_placeholders"], ["STATE.md:3: TODO"])
+            self.assertEqual(w["active_records_missing_from_state"], ["A001"])
+            self.assertEqual(len(w["stale_active_in_state"]), 1)
+
+    def test_dangling_lean_refs_and_line_links(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            pkg = root / "formal" / "FrontierResearch"
+            pkg.mkdir(parents=True)
+            (root / "formal" / "lakefile.toml").write_text(
+                'name = "demo"\ndefaultTargets = ["FrontierResearch"]\n\n[[lean_lib]]\nname = "FrontierResearch"\n',
+                encoding="utf-8",
+            )
+            (pkg / "Beta.lean").write_text("theorem real_thm : True := trivial\n", encoding="utf-8")
+            (root / "STATE.md").write_text(
+                "See `FrontierResearch.Beta.real_thm` and `FrontierResearch.Beta.ghost_thm`.\n"
+                "Also [real_thm](formal/FrontierResearch/Beta.lean#L1) and [other_thm](formal/FrontierResearch/Beta.lean#L1) "
+                "and [oob](formal/FrontierResearch/Beta.lean#L99).\n",
+                encoding="utf-8",
+            )
+            w = check.find_dangling_lean_refs(root)
+            self.assertEqual(w["dangling_lean_symbols"], ["STATE.md: `FrontierResearch.Beta.ghost_thm`"])
+            self.assertEqual(len(w["broken_lean_line_links"]), 1)
+            self.assertEqual(len(w["drifted_lean_line_links"]), 1)
+
+    def test_latex_sanity_checks(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            paper = root / "paper"
+            paper.mkdir()
+            (paper / "refs.bib").write_text("@article{good2026, title={Ok}}\n", encoding="utf-8")
+            (paper / "main.tex").write_text(
+                "\\documentclass{article}\n"
+                "\\begin{document}\n"
+                "% TODO in comment is ignored\n"
+                "\\section{Intro}\\label{sec:intro}\n"
+                "See \\ref{sec:intro} and \\ref{sec:missing} and \\cite{good2026,bad2026}.\n"
+                "TODO fix this ??\n"
+                "\\begin{proof}\n"
+                "\\bibliography{refs}\n"
+                "\\end{document}\n",
+                encoding="utf-8",
+            )
+            w = check.find_latex_warnings(root)
+            self.assertIn("latex_unfinished_markers", w)
+            self.assertIn("latex_unbalanced_envs", w)
+            self.assertEqual(w["latex_broken_refs"], ["paper/main.tex: undefined ref 'sec:missing'"])
+            self.assertEqual(w["latex_missing_cites"], ["paper/main.tex: missing cite 'bad2026'"])
+
+
 if __name__ == "__main__":
     unittest.main()
