@@ -46,5 +46,60 @@ class OrphanLeanModulesTest(unittest.TestCase):
             )
 
 
+
+class StaticLintersTest(unittest.TestCase):
+    def test_orphan_research_records_ignores_meta_and_flags_unregistered(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "research" / "claims").mkdir(parents=True)
+            (root / "research" / "PLAN.md").write_text("# Plan\n", encoding="utf-8")
+            (root / "research" / "claims" / "C001.md").write_text("# C001: Ok\n", encoding="utf-8")
+            (root / "research" / "claims" / "C002.md").write_text("# C002: Unreg\n", encoding="utf-8")
+            (root / "research" / "registry.json").write_text(
+                '{"version": 1, "records": [{"id": "C001", "path": "research/claims/C001.md"}]}\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(check.find_orphan_research_records(root), ["research/claims/C002.md"])
+
+    def test_lean_integrity_flags_forbidden_tokens_and_audit_drift(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            pkg = root / "formal" / "FrontierResearch"
+            pkg.mkdir(parents=True)
+            (pkg / "Clean.lean").write_text(
+                '-- sorry in comment\ndef msg := "admit in string"\ntheorem ok : True := trivial\n',
+                encoding="utf-8",
+            )
+            (pkg / "Bad.lean").write_text(
+                "axiom cheat : False\ntheorem bad : False := by sorry\n",
+                encoding="utf-8",
+            )
+            (root / "formal" / "audit.json").write_text(
+                '{"version": 1, "declarations": [{"name": "A.one"}, {"name": "A.only_json"}]}\n',
+                encoding="utf-8",
+            )
+            (root / "formal" / "AxiomAudit.lean").write_text(
+                "#print axioms A.one\n#print axioms A.only_lean\n",
+                encoding="utf-8",
+            )
+            w = check.find_lean_integrity_warnings(root)
+            self.assertEqual(w["forbidden_lean_tokens"], ["formal/FrontierResearch/Bad.lean: axiom, sorry"])
+            self.assertEqual(w["audit_missing_in_axiom_audit_lean"], ["A.only_json"])
+            self.assertEqual(w["audit_missing_in_audit_json"], ["A.only_lean"])
+
+    def test_hygiene_flags_local_paths_and_artifacts(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "notes").mkdir()
+            leaked = "/" + "Users/alice/secret.txt"
+            (root / "notes" / "leak.md").write_text(f"See {leaked}\n", encoding="utf-8")
+            (root / "notes" / "clean.md").write_text("See research/problem.md\n", encoding="utf-8")
+            (root / ".DS_Store").write_bytes(b"junk")
+            (root / "bad.olean").write_bytes(b"junk")
+            w = check.find_hygiene_warnings(root)
+            self.assertEqual(w["hardcoded_local_paths"], ["notes/leak.md"])
+            self.assertEqual(w["tracked_build_artifacts"], [".DS_Store", "bad.olean"])
+
+
 if __name__ == "__main__":
     unittest.main()
