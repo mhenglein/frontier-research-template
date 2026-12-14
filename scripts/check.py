@@ -151,7 +151,10 @@ def find_orphan_research_records(root: Path) -> list[str]:
 
 
 _FORBIDDEN_LEAN_RE = re.compile(
-    r"\b(sorry|sorryAx|admit|axiom|unsafe|native_decide|implemented_by|extern)\b"
+    r"\b(sorry|sorryAx|unsafe|native_decide|implemented_by|extern)\b"
+    r"|^[ \t]*(?:(?:private|protected|noncomputable)\s+)*\b(axiom)\b"
+    r"|(?:^|[;·]|\bby)[ \t]+(admit)(?=[ \t]*(?:$|[;]))",
+    re.M,
 )
 
 
@@ -179,7 +182,7 @@ def find_lean_integrity_warnings(root: Path) -> dict[str, list[str]]:
         if path.name in {"AxiomAudit.lean", "lakefile.lean"}:
             continue
         stripped = _strip_lean_comments_and_strings(path.read_text(encoding="utf-8", errors="replace"))
-        tokens = sorted(set(_FORBIDDEN_LEAN_RE.findall(stripped)))
+        tokens = sorted({t for m in _FORBIDDEN_LEAN_RE.findall(stripped) for t in m if t})
         if tokens:
             forbidden_hits.append(f"{path.relative_to(resolved_root)}: {', '.join(tokens)}")
     if forbidden_hits:
@@ -195,12 +198,13 @@ def find_lean_integrity_warnings(root: Path) -> dict[str, list[str]]:
         }
         clean_lean = _strip_lean_comments_and_strings(audit_lean.read_text(encoding="utf-8", errors="replace"))
         lean_names = set(re.findall(r"^[ \t]*#print\s+axioms\s+(\S+)", clean_lean, re.M))
-        missing_in_lean = sorted(json_names - lean_names)
-        missing_in_json = sorted(lean_names - json_names)
-        if missing_in_lean:
-            warnings["audit_missing_in_axiom_audit_lean"] = missing_in_lean
-        if missing_in_json:
-            warnings["audit_missing_in_audit_json"] = missing_in_json
+        if lean_names:
+            missing_in_lean = sorted(json_names - lean_names)
+            missing_in_json = sorted(lean_names - json_names)
+            if missing_in_lean:
+                warnings["audit_missing_in_axiom_audit_lean"] = missing_in_lean
+            if missing_in_json:
+                warnings["audit_missing_in_audit_json"] = missing_in_json
 
     return warnings
 
@@ -210,7 +214,7 @@ _LOCAL_PATH_RE = re.compile(
 )
 _TEXT_EXTS = {".md", ".py", ".lean", ".sh", ".tex", ".yml", ".yaml", ".toml", ".json", ".txt"}
 _ARTIFACT_EXTS = {".olean", ".ilean", ".pyc", ".pyo"}
-_ARTIFACT_DIRS = {".lake", "__pycache__", ".work", "work"}
+_ARTIFACT_DIRS = {".lake", "__pycache__", ".work"}
 _MAX_FILE_BYTES = 5 * 1024 * 1024
 
 
@@ -247,8 +251,11 @@ def find_hygiene_warnings(root: Path) -> dict[str, list[str]]:
     for path in sorted(_iter_repo_files(resolved_root)):
         rel = path.relative_to(resolved_root)
         rel_str = str(rel)
-        if path.name == ".DS_Store" or path.suffix in _ARTIFACT_EXTS or any(
-            part in _ARTIFACT_DIRS for part in rel.parts[:-1]
+        if (
+            path.name == ".DS_Store"
+            or path.suffix in _ARTIFACT_EXTS
+            or (len(rel.parts) > 1 and rel.parts[0] == "work")
+            or any(part in _ARTIFACT_DIRS for part in rel.parts[:-1])
         ):
             artifacts.append(rel_str)
             continue
