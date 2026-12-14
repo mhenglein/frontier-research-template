@@ -1,5 +1,18 @@
 # Optional Lean lane
 
+Run from the repository root with the pinned Lean toolchain.
+
+| Command | What it checks |
+| --- | --- |
+| `python3 scripts/check_formal.py --edit` | Rebuild changed dependencies with Lake and check every listed axiom set. Skips kernel replay. |
+| `python3 scripts/check_formal.py --verify` | Reuse the local Lake cache, audit axioms and replay the audit and its imports in a fresh kernel. This is the default. |
+| `python3 scripts/check_formal.py --release` | Run full verification in a temporary copy of the current formal sources without the local Lake cache. |
+
+Use edit mode for feedback in a trusted checkout. Before reporting a proof as
+checked, run full verification. It checks that every listed module is included
+in the replay. Release mode includes uncommitted source changes.
+Use a clean commit for a reproducible release.
+
 This directory is an optional proof lane for a frontier-research repository.
 The included theorem is an infrastructure smoke test. It says nothing about a
 future project's scientific problem.
@@ -12,9 +25,9 @@ python3 scripts/check_formal.py
 
 The check builds the package, checks the runtime version, audits every
 declaration listed in `formal/audit.json`, and runs `lake env leanchecker
-FrontierResearch` against the compiled `.olean`. `leanchecker` replays the
-compiled declaration through Lean's kernel; it does not replace an independent
-mathematical review.
+--fresh AxiomAudit` against the compiled `.olean`. `leanchecker` replays the
+audit and its imports through Lean's kernel. An independent mathematical review
+is a separate step.
 
 When adding a reviewed formal claim:
 
