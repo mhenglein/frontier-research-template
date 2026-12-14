@@ -423,8 +423,15 @@ def find_dangling_lean_refs(root: Path) -> dict[str, list[str]]:
             if line_no > len(file_lines):
                 broken_line_links.append(f"{rel_doc}: {target} (file has {len(file_lines)} lines)")
                 continue
-            clean_label = label.strip().strip("`")
-            if re.fullmatch(r"[A-Za-z_][\w.']*", clean_label):
+            stripped_label = label.strip()
+            is_code_label = stripped_label.startswith("`") and stripped_label.endswith("`")
+            clean_label = stripped_label.strip("`")
+            is_symbol_name = (
+                re.fullmatch(r"[A-Za-z_][\w.']*", clean_label)
+                and not clean_label.endswith(".lean")
+                and (is_code_label or "." in clean_label or "_" in clean_label)
+            )
+            if is_symbol_name:
                 leaf = clean_label.split(".")[-1]
                 lo = max(0, line_no - 3)
                 hi = min(len(file_lines), line_no + 2)
@@ -518,7 +525,11 @@ def find_latex_warnings(root: Path) -> dict[str, list[str]]:
         seen.add(res_entry)
         out = [res_entry]
         clean = _strip_tex_comments(res_entry.read_text(encoding="utf-8", errors="replace"))
-        for inc in re.findall(r"\\(?:input|include)\{([^}]+)\}", clean):
+        inc_macros = {"input", "include"}
+        for mname in re.findall(r"\\(?:re)?newcommand\{\\([A-Za-z]+)\}\[1\]\{[^}]*\\(?:input|include)\{#1\}", clean):
+            inc_macros.add(mname)
+        inc_re = r"\\(?:" + "|".join(re.escape(m) for m in sorted(inc_macros)) + r")\{([^}]+)\}"
+        for inc in re.findall(inc_re, clean):
             child = resolve_tex_input(res_entry, inc.strip())
             if child:
                 out.extend(collect_tree(child, seen))
