@@ -77,6 +77,14 @@ heads. Check the actual patch and declarations, then run the relevant checks on
 the combined tree. Record exact revisions and distinguish `PASS`, `FAIL`,
 `PENDING`, `SKIPPED`, and `NOT RUN`. A skipped check is not a pass.
 
+After integration into `main`, verify that the worker branch's HEAD is merged
+(or its commits are fully incorporated), then delete the remote branch
+immediately (`git push origin --delete <branch>`, or let GitHub delete it on PR
+merge). When a stacked chain of branches is integrated or superseded by a newer
+tip, retire the intermediate branches too so remote branch counts stay small.
+Never delete a branch with unmerged commits or an active, unreleased owner
+claim unless its contents have been explicitly archived or superseded.
+
 ## Formalization and review
 
 Use formalization when it resolves a named semantic risk, disputed implication,

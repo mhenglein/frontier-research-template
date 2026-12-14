@@ -30,3 +30,4 @@ Reproduction receipt, if relevant:
 - [ ] Independent review is linked for important claims.
 - [ ] Worker scope is released or explicitly retained.
 - [ ] Local unpushed, staged, unstaged, and untracked work is reported.
+- [ ] Merged worker branch and superseded stacked branches are retired.
