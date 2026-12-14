@@ -64,7 +64,7 @@ Never commit credentials, scratch exports, or extracted private data.
 
 Exploration may be parallel. Integration is serialized and reviewed.
 
-- Use a named branch and separate worktree for each implementation or proof attempt.
+- Use a named branch and separate worktree for each implementation or proof attempt, branched from current `origin/main` rather than from another unmerged worker branch. Keep branches short and flat: integrate small verified increments onto `main` frequently, and if a speculative multi-step route is not yet ready for `main`, keep pushing to the same branch instead of stacking new branch names. If a repo already has more than 5 unmerged worker branches, integrate and retire ready branches before opening new ones.
 - Give each worker a base commit, exact question, allowed paths, dependencies, limits, and required evidence.
 - Use one writer per path. Shared ledgers, generated indexes, import aggregators, and workflows need an explicit integrator.
 - Research workers do not publish directly to `main`. An owner-authorized integrator reviews and validates the combined tree.
